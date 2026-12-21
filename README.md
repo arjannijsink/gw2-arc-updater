@@ -118,6 +118,6 @@ GitHub Actions builds the exe on every push to `main`. Push a tag such as
 ---
 
 <div align="center">
-<sub>A fan-made tool. Not affiliated with or endorsed by ArenaNet or deltaconnected.<br>
-Guild Wars 2 is a trademark of ArenaNet, LLC.</sub>
+<sub>A fan-made, unofficial tool. Not affiliated with or endorsed by ArenaNet, NCSOFT or deltaconnected.<br><br>
+© ArenaNet LLC. All rights reserved. NCSOFT, ArenaNet, Guild Wars, Guild Wars 2, GW2, Heart of Thorns, Path of Fire, End of Dragons, Secrets of the Obscure, Janthir Wilds, Visions of Eternity, and all associated logos, designs, and composite marks are trademarks or registered trademarks of NCSOFT Corporation. All other trademarks are the property of their respective owners.</sub>
 </div>
