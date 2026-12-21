@@ -1,22 +1,49 @@
-# gw2-arc-updater
+<div align="center">
 
-A launcher for Guild Wars 2 on Windows that keeps
-[ArcDPS](https://www.deltaconnected.com/arcdps/) up to date. Start the game
-through it instead of the normal shortcut: it downloads the latest ArcDPS if
-there is a new build, and then starts Guild Wars 2.
+<img src="assets/splash.jpg" alt="GW2 Arc Updater" width="720">
+
+# GW2 Arc Updater
+
+**Keep ArcDPS up to date and start Guild Wars 2 with one click.**
+
+[![Build](https://github.com/arjannijsink/gw2-arc-updater/actions/workflows/build.yml/badge.svg)](https://github.com/arjannijsink/gw2-arc-updater/actions/workflows/build.yml)
+![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
+![Go 1.26](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)
+
+### [⬇️ Download the latest release](https://github.com/arjannijsink/gw2-arc-updater/releases/latest)
+
+</div>
+
+---
+
+## Why
+
+[ArcDPS](https://www.deltaconnected.com/arcdps/) gets new builds regularly, and
+updating it by hand gets old fast. Start the game through this launcher
+instead of the normal shortcut: it fetches the latest ArcDPS when there is a
+new build, and then starts Guild Wars 2.
 
 Right after a game patch, ArcDPS can crash the game until its author releases
-a fix. For those days you can untick **Load ArcDPS** and the game starts
-without it. Tick it again once a fixed build is out.
+a fix. For those days you untick **Load ArcDPS** and the game starts without
+it. Tick it again once a fixed build is out.
 
-## Running it on Windows
+## Features
 
-1. Download `gw2-updater.exe`:
-   - from the [Releases](../../releases) page, or
-   - from the latest successful run under [Actions](../../actions) (open the
-     run, then download the `gw2-updater` artifact and unzip it).
-2. Put `gw2-updater.exe` anywhere you like, for example in
-   `C:\Users\<you>\Games\`.
+- 🔄 **Automatic ArcDPS updates**: only downloads when the published checksum
+  changes, and keeps the previous version as a backup.
+- 🛑 **One-click ArcDPS toggle**: start the game without ArcDPS after a patch,
+  without deleting anything.
+- 🔍 **Finds your game**: detects Guild Wars 2 by itself (standalone or Steam),
+  or lets you pick `Gw2-64.exe`.
+- ⚙️ **Launch arguments**: pass your usual arguments, such as `-autologin`, to
+  the game.
+- 📦 **One small exe**: nothing to install.
+
+## Getting started
+
+1. Download `gw2-updater.exe` from the
+   [latest release](https://github.com/arjannijsink/gw2-arc-updater/releases/latest).
+2. Put it anywhere you like, for example in `C:\Users\<you>\Games\`.
 3. Double-click it. Windows SmartScreen may warn about an unknown publisher
    because the exe isn't signed: click **More info**, then **Run anyway**.
 4. The first time, it looks for Guild Wars 2 by itself. If it can't find it,
@@ -24,33 +51,35 @@ without it. Tick it again once a fixed build is out.
    different install later.
 5. Tick or untick **Load ArcDPS**, then click **Play**.
 
-To use it every day, right-click `gw2-updater.exe`, choose **Send to >
-Desktop (create shortcut)**, and start the game from that shortcut.
+> [!TIP]
+> To use it every day, right-click `gw2-updater.exe`, choose
+> **Send to > Desktop (create shortcut)**, and start the game from that
+> shortcut.
 
-If you want a shortcut that always starts without ArcDPS, make a second
-shortcut and add ` -noarc` after the path in **Target**, for example:
+**A shortcut that always skips ArcDPS:** make a second shortcut and add
+` -noarc` after the path in **Target**:
 
 ```
 "C:\Users\<you>\Games\gw2-updater.exe" -noarc
 ```
 
-If ArcDPS can't be updated with an "access denied" error, the game folder
-isn't writable for your user. Right-click the exe and choose **Run as
-administrator**, or give your user write access to the Guild Wars 2 folder.
+> [!NOTE]
+> If updating ArcDPS fails with an "access denied" error, your user can't
+> write to the game folder. Right-click the exe and choose
+> **Run as administrator**, or give your user write access to the Guild Wars 2
+> folder.
 
 ## How ArcDPS is handled
 
-- ArcDPS lives in the game folder as `d3d11.dll`. The launcher compares it
-  with the checksum published on deltaconnected.com and only downloads when
-  they differ. The previous version is kept as `d3d11.dll.bak`.
-- With **Load ArcDPS** unticked, `d3d11.dll` is renamed to
-  `d3d11.dll.disabled`, so the game doesn't load it. Ticking it again renames
-  it back and updates it.
+| Load ArcDPS | What the launcher does |
+| --- | --- |
+| ✅ Ticked | Compares `d3d11.dll` in the game folder with the checksum on deltaconnected.com and downloads the new build only when they differ. The previous version is kept as `d3d11.dll.bak`. |
+| ⬜ Unticked | Renames `d3d11.dll` to `d3d11.dll.disabled`, so the game doesn't load it. Ticking it again renames it back and updates it. |
 
 ## Settings
 
-Your choices are saved in `%APPDATA%\gw2-updater\config.json`. You can edit
-the file to add launch arguments for the game:
+Your choices are saved in `%APPDATA%\gw2-updater\config.json`. Edit the file
+to add launch arguments for the game:
 
 ```json
 {
@@ -60,9 +89,12 @@ the file to add launch arguments for the game:
 }
 ```
 
-## Building from source
+<details>
+<summary><strong>🛠️ Building from source</strong></summary>
 
-Needs Go 1.26+. It cross-compiles from macOS or Linux too:
+<br>
+
+Needs Go 1.26 or later. It also cross-compiles from macOS or Linux:
 
 ```sh
 GOOS=windows GOARCH=amd64 go build -ldflags "-H windowsgui -s -w" -o dist/gw2-updater.exe .
@@ -75,8 +107,17 @@ GOOS=windows GOARCH=amd64 go build -ldflags "-H windowsgui -s -w" -o dist/gw2-up
 go run github.com/akavel/rsrc@v0.10.2 -manifest gw2-updater.manifest -ico assets/icon.ico -arch amd64 -o rsrc_windows_amd64.syso
 ```
 
-The artwork in `assets/` is original and was generated with
-`tools/make_art.py` (Python + Pillow).
+The artwork in `assets/` is original and was made with `tools/make_art.py`
+(Python and Pillow).
 
-GitHub Actions builds the exe on every push to main. Push a tag such as
-`v0.1.0` to publish it on the Releases page.
+GitHub Actions builds the exe on every push to `main`. Push a tag such as
+`v0.3.0` to publish it on the Releases page.
+
+</details>
+
+---
+
+<div align="center">
+<sub>A fan-made tool. Not affiliated with or endorsed by ArenaNet or deltaconnected.<br>
+Guild Wars 2 is a trademark of ArenaNet, LLC.</sub>
+</div>
