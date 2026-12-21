@@ -1,4 +1,4 @@
-module github.com/arjannijsink/gw2-updater
+module github.com/arjannijsink/gw2-arc-updater
 
 go 1.26.0
 

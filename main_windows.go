@@ -12,9 +12,9 @@ import (
 	"github.com/lxn/walk"
 	. "github.com/lxn/walk/declarative"
 
-	"github.com/arjannijsink/gw2-updater/internal/arcdps"
-	"github.com/arjannijsink/gw2-updater/internal/config"
-	"github.com/arjannijsink/gw2-updater/internal/gw2"
+	"github.com/arjannijsink/gw2-arc-updater/internal/arcdps"
+	"github.com/arjannijsink/gw2-arc-updater/internal/config"
+	"github.com/arjannijsink/gw2-arc-updater/internal/gw2"
 )
 
 type app struct {

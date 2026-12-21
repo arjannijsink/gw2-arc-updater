@@ -1,4 +1,4 @@
-# gw2-updater
+# gw2-arc-updater
 
 A launcher for Guild Wars 2 on Windows that keeps
 [ArcDPS](https://www.deltaconnected.com/arcdps/) up to date. Start the game
