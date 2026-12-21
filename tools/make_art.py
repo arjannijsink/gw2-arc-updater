@@ -153,7 +153,7 @@ def emblem(w, h, cx, cy, s):
     return lay
 
 
-def dragon(w, h, cx, cy, s):
+def dragon(w, h, cx, cy, s, simple=False):
     """Original emblem: a horned dragon head in profile, facing right."""
 
     def P(pts):
@@ -183,8 +183,9 @@ def dragon(w, h, cx, cy, s):
     # cut-outs: eye, nostril, mouth line and teeth gaps
     d.polygon(P([(0.02, -0.24), (0.22, -0.30), (0.26, -0.22), (0.10, -0.18)]), fill=0)
     d.ellipse([cx + 0.76 * s, cy - 0.11 * s, cx + 0.84 * s, cy - 0.05 * s], fill=0)
-    d.line(P([(-0.10, 0.20), (0.12, 0.10), (0.40, 0.06)]), fill=0, width=max(2, int(0.04 * s)))
-    d.line(P([(-0.52, -0.10), (-0.30, 0.10), (-0.42, 0.50)]), fill=0, width=max(2, int(0.025 * s)))
+    if not simple:
+        d.line(P([(-0.10, 0.20), (0.12, 0.10), (0.40, 0.06)]), fill=0, width=max(2, int(0.04 * s)))
+        d.line(P([(-0.52, -0.10), (-0.30, 0.10), (-0.42, 0.50)]), fill=0, width=max(2, int(0.025 * s)))
 
     grad = Image.new("RGB", (w, h))
     gd = ImageDraw.Draw(grad)
@@ -276,7 +277,20 @@ def icon():
     ImageDraw.Draw(mask).rounded_rectangle([16, 16, S - 16, S - 16], radius=200, fill=255)
     out = Image.new("RGBA", (S, S))
     out.paste(img, (0, 0), mask)
-    out.save(f"{OUT}/icon.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (256, 256)])
+    small = [small_icon(n) for n in (16, 24)]
+    out.save(f"{OUT}/icon.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (256, 256)], append_images=small)
+
+
+def small_icon(n):
+    """Simplified icon for 16 and 24 px: just the dragon head, no ring."""
+    S = 256
+    img = Image.new("RGB", (S, S), (40, 8, 14))
+    img = ImageChops.add(img, glow(dragon(S, S, S // 2 + 18, S // 2 + 6, 112, simple=True), 6, 0.6))
+    mask = Image.new("L", (S, S))
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, S - 1, S - 1], radius=48, fill=255)
+    out = Image.new("RGBA", (S, S))
+    out.paste(img, (0, 0), mask)
+    return out.resize((n, n), Image.LANCZOS)
 
 
 splash()
