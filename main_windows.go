@@ -1,17 +1,21 @@
-// gw2-updater shows a small splash screen, keeps ArcDPS up to date (or
-// switches it off), and then starts Guild Wars 2.
+// gw2-arc-updater keeps ArcDPS up to date (or switches it off) and then
+// starts Guild Wars 2.
 package main
 
 import (
+	"bytes"
 	"context"
-	"fmt"
+	"image"
+	_ "image/jpeg"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/lxn/walk"
 	. "github.com/lxn/walk/declarative"
+	"github.com/lxn/win"
 
+	"github.com/arjannijsink/gw2-arc-updater/assets"
 	"github.com/arjannijsink/gw2-arc-updater/internal/arcdps"
 	"github.com/arjannijsink/gw2-arc-updater/internal/config"
 	"github.com/arjannijsink/gw2-arc-updater/internal/gw2"
@@ -28,15 +32,19 @@ type app struct {
 	playBtn   *walk.PushButton
 	changeBtn *walk.PushButton
 
-	countdown int
-	ticker    *time.Ticker
-	busy      bool
+	busy bool
 }
+
+var (
+	bgColor    = walk.RGB(14, 16, 22)
+	textColor  = walk.RGB(222, 224, 230)
+	mutedColor = walk.RGB(140, 146, 160)
+)
 
 func main() {
 	cfg, err := config.Load()
 	if err != nil {
-		walk.MsgBox(nil, "GW2 Updater", "Could not read settings, using defaults:\n"+err.Error(), walk.MsgBoxIconWarning)
+		walk.MsgBox(nil, "GW2 Arc Updater", "Could not read settings, using defaults:\n"+err.Error(), walk.MsgBoxIconWarning)
 		cfg = config.Default()
 	}
 	for _, a := range os.Args[1:] {
@@ -49,45 +57,82 @@ func main() {
 	}
 	a := &app{cfg: cfg}
 	if err := a.run(); err != nil {
-		walk.MsgBox(nil, "GW2 Updater", err.Error(), walk.MsgBoxIconError)
+		walk.MsgBox(nil, "GW2 Arc Updater", err.Error(), walk.MsgBoxIconError)
 	}
 }
 
-func (a *app) run() error {
-	title := Font{Family: "Segoe UI", PointSize: 20, Bold: true}
-	body := Font{Family: "Segoe UI", PointSize: 9}
+func decode(b []byte) image.Image {
+	im, _, err := image.Decode(bytes.NewReader(b))
+	if err != nil {
+		panic(err)
+	}
+	return im
+}
 
-	err := MainWindow{
-		AssignTo: &a.win,
-		Title:    "GW2 Updater",
-		Size:     Size{Width: 440, Height: 260},
-		Font:     body,
-		Layout:   VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}},
+func (a *app) run() error {
+	body := Font{Family: "Segoe UI", PointSize: 10}
+	dark := SolidColorBrush{Color: bgColor}
+
+	splash, err := walk.NewBitmapFromImageForDPI(decode(assets.Splash), 96)
+	if err != nil {
+		return err
+	}
+
+	err = MainWindow{
+		AssignTo:   &a.win,
+		Title:      "GW2 Arc Updater",
+		Size:       Size{Width: 660, Height: 520},
+		MinSize:    Size{Width: 660, Height: 520},
+		MaxSize:    Size{Width: 660, Height: 520},
+		Font:       body,
+		Background: dark,
+		Layout:     VBox{MarginsZero: true, SpacingZero: true},
 		Children: []Widget{
-			Label{Text: "Guild Wars 2", Font: title},
-			Label{AssignTo: &a.status, Text: "Getting ready…"},
-			ProgressBar{AssignTo: &a.progress, MarqueeMode: true, Visible: false},
-			VSpacer{Size: 6},
-			CheckBox{
-				AssignTo:         &a.arcCheck,
-				Text:             "Load ArcDPS (turn off after a game patch if it crashes)",
-				Checked:          a.cfg.LoadArcDPS,
-				OnCheckedChanged: func() { a.stopCountdown(); a.cfg.LoadArcDPS = a.arcCheck.Checked() },
+			ImageView{
+				Image:   splash,
+				Mode:    ImageViewModeZoom,
+				MinSize: Size{Width: 640, Height: 320},
+				MaxSize: Size{Width: 640, Height: 320},
 			},
 			Composite{
-				Layout: HBox{MarginsZero: true},
+				Background: dark,
+				Layout:     VBox{Margins: Margins{Left: 22, Top: 10, Right: 22, Bottom: 16}, Spacing: 8},
 				Children: []Widget{
-					Label{AssignTo: &a.pathLbl, EllipsisMode: EllipsisPath},
-					PushButton{AssignTo: &a.changeBtn, Text: "Change…", MaxSize: Size{Width: 80}, OnClicked: a.choosePath},
-				},
-			},
-			VSpacer{},
-			Composite{
-				Layout: HBox{MarginsZero: true},
-				Children: []Widget{
-					HSpacer{},
-					PushButton{Text: "Quit", OnClicked: func() { a.win.Close() }},
-					PushButton{AssignTo: &a.playBtn, Text: "Play", OnClicked: a.play},
+					Label{AssignTo: &a.status, Text: "Getting ready…", TextColor: textColor},
+					ProgressBar{AssignTo: &a.progress, MarqueeMode: true, MaxSize: Size{Height: 6}, Visible: false},
+					Composite{
+						Layout: HBox{MarginsZero: true, Spacing: 4},
+						Children: []Widget{
+							CheckBox{
+								AssignTo:         &a.arcCheck,
+								Checked:          a.cfg.LoadArcDPS,
+								MaxSize:          Size{Width: 18},
+								OnCheckedChanged: func() { a.cfg.LoadArcDPS = a.arcCheck.Checked() },
+							},
+							Label{
+								Text:        "Load ArcDPS (untick after a game patch if it crashes)",
+								TextColor:   textColor,
+								OnMouseDown: func(x, y int, b walk.MouseButton) { a.toggleArc() },
+							},
+							HSpacer{},
+						},
+					},
+					Composite{
+						Layout: HBox{MarginsZero: true},
+						Children: []Widget{
+							Label{AssignTo: &a.pathLbl, EllipsisMode: EllipsisPath, TextColor: mutedColor},
+							PushButton{AssignTo: &a.changeBtn, Text: "Change…", MaxSize: Size{Width: 90}, OnClicked: a.choosePath},
+						},
+					},
+					VSpacer{},
+					Composite{
+						Layout: HBox{MarginsZero: true},
+						Children: []Widget{
+							HSpacer{},
+							PushButton{Text: "Quit", MinSize: Size{Width: 90}, OnClicked: func() { a.win.Close() }},
+							PushButton{AssignTo: &a.playBtn, Text: "Play", MinSize: Size{Width: 120}, OnClicked: a.play},
+						},
+					},
 				},
 			},
 		},
@@ -96,12 +141,27 @@ func (a *app) run() error {
 		return err
 	}
 
+	// Icon group 2 in rsrc_windows_amd64.syso (1 is the manifest).
+	if ic, err := walk.NewIconFromResourceId(2); err == nil {
+		a.win.SetIcon(ic)
+	}
+	// Fixed-size window: drop the maximize box and resizable border.
+	style := win.GetWindowLong(a.win.Handle(), win.GWL_STYLE)
+	win.SetWindowLong(a.win.Handle(), win.GWL_STYLE, style&^(win.WS_MAXIMIZEBOX|win.WS_THICKFRAME))
+
 	a.win.Synchronize(a.start)
 	a.win.Run()
 	return nil
 }
 
-// start resolves the game path and kicks off the auto-launch countdown.
+func (a *app) toggleArc() {
+	if a.busy {
+		return
+	}
+	a.arcCheck.SetChecked(!a.arcCheck.Checked())
+}
+
+// start resolves the game path. Nothing launches until Play is clicked.
 func (a *app) start() {
 	if !gw2.Valid(a.cfg.GamePath) {
 		if p, err := gw2.Detect(); err == nil {
@@ -116,7 +176,7 @@ func (a *app) start() {
 		return
 	}
 	a.setPath(a.cfg.GamePath)
-	a.startCountdown()
+	a.status.SetText("Ready.")
 }
 
 func (a *app) setPath(p string) {
@@ -131,7 +191,6 @@ func (a *app) setPath(p string) {
 }
 
 func (a *app) choosePath() {
-	a.stopCountdown()
 	dlg := walk.FileDialog{
 		Title:  "Select Gw2-64.exe",
 		Filter: "Guild Wars 2 (Gw2-64.exe)|Gw2-64.exe|Programs (*.exe)|*.exe",
@@ -144,7 +203,7 @@ func (a *app) choosePath() {
 		return
 	}
 	if !gw2.Valid(dlg.FilePath) {
-		walk.MsgBox(a.win, "GW2 Updater", "Please select Gw2-64.exe.", walk.MsgBoxIconWarning)
+		walk.MsgBox(a.win, "GW2 Arc Updater", "Please select Gw2-64.exe.", walk.MsgBoxIconWarning)
 		return
 	}
 	a.cfg.GamePath = dlg.FilePath
@@ -153,56 +212,10 @@ func (a *app) choosePath() {
 	a.status.SetText("Ready.")
 }
 
-func (a *app) startCountdown() {
-	if a.cfg.AutoLaunchSeconds <= 0 {
-		a.status.SetText("Ready.")
-		return
-	}
-	a.countdown = a.cfg.AutoLaunchSeconds
-	a.tick()
-	a.ticker = time.NewTicker(time.Second)
-	t := a.ticker
-	go func() {
-		for range t.C {
-			a.win.Synchronize(func() {
-				if a.ticker != t {
-					return
-				}
-				a.countdown--
-				if a.countdown <= 0 {
-					a.stopCountdown()
-					a.play()
-					return
-				}
-				a.tick()
-			})
-		}
-	}()
-}
-
-func (a *app) tick() {
-	a.status.SetText(fmt.Sprintf("Starting in %d… change anything to wait.", a.countdown))
-	a.playBtn.SetText(fmt.Sprintf("Play (%d)", a.countdown))
-}
-
-func (a *app) stopCountdown() {
-	if a.ticker != nil {
-		a.ticker.Stop()
-		a.ticker = nil
-	}
-	if a.playBtn != nil {
-		a.playBtn.SetText("Play")
-	}
-	if a.status != nil && !a.busy {
-		a.status.SetText("Ready.")
-	}
-}
-
 func (a *app) play() {
 	if a.busy || !gw2.Valid(a.cfg.GamePath) {
 		return
 	}
-	a.stopCountdown()
 	a.busy = true
 	a.save()
 	for _, w := range []walk.Widget{a.playBtn, a.changeBtn, a.arcCheck} {
@@ -242,7 +255,7 @@ func (a *app) play() {
 		a.setStatus("Starting Guild Wars 2…")
 		if err := gw2.Launch(exe, args); err != nil {
 			a.win.Synchronize(func() {
-				walk.MsgBox(a.win, "GW2 Updater", "Could not start the game:\n"+err.Error(), walk.MsgBoxIconError)
+				walk.MsgBox(a.win, "GW2 Arc Updater", "Could not start the game:\n"+err.Error(), walk.MsgBoxIconError)
 			})
 			a.reset()
 			return
@@ -258,7 +271,7 @@ func (a *app) setStatus(s string) { a.win.Synchronize(func() { a.status.SetText(
 func (a *app) ask(msg string) bool {
 	answer := make(chan bool, 1)
 	a.win.Synchronize(func() {
-		answer <- walk.MsgBox(a.win, "GW2 Updater", msg, walk.MsgBoxYesNo|walk.MsgBoxIconWarning) == walk.DlgCmdYes
+		answer <- walk.MsgBox(a.win, "GW2 Arc Updater", msg, walk.MsgBoxYesNo|walk.MsgBoxIconWarning) == walk.DlgCmdYes
 	})
 	return <-answer
 }

@@ -22,7 +22,7 @@ without it. Tick it again once a fixed build is out.
 4. The first time, it looks for Guild Wars 2 by itself. If it can't find it,
    pick `Gw2-64.exe` in your game folder. Use **Change…** to point it at a
    different install later.
-5. Click **Play**, or wait a few seconds and it starts on its own.
+5. Tick or untick **Load ArcDPS**, then click **Play**.
 
 To use it every day, right-click `gw2-updater.exe`, choose **Send to >
 Desktop (create shortcut)**, and start the game from that shortcut.
@@ -56,12 +56,9 @@ the file to add launch arguments for the game:
 {
   "gamePath": "C:\\Program Files\\Guild Wars 2\\Gw2-64.exe",
   "loadArcDPS": true,
-  "launchArgs": ["-autologin"],
-  "autoLaunchSeconds": 5
+  "launchArgs": ["-autologin"]
 }
 ```
-
-Set `autoLaunchSeconds` to `0` to always wait for **Play**.
 
 ## Building from source
 
@@ -71,12 +68,15 @@ Needs Go 1.26+. It cross-compiles from macOS or Linux too:
 GOOS=windows GOARCH=amd64 go build -ldflags "-H windowsgui -s -w" -o dist/gw2-updater.exe .
 ```
 
-`rsrc_windows_amd64.syso` embeds `gw2-updater.manifest`. Regenerate it after
-editing the manifest:
+`rsrc_windows_amd64.syso` embeds `gw2-updater.manifest` and the exe icon
+(`assets/icon.ico`). Regenerate it after changing either:
 
 ```sh
-go run github.com/akavel/rsrc@latest -manifest gw2-updater.manifest -arch amd64 -o rsrc_windows_amd64.syso
+go run github.com/akavel/rsrc@v0.10.2 -manifest gw2-updater.manifest -ico assets/icon.ico -arch amd64 -o rsrc_windows_amd64.syso
 ```
+
+The artwork in `assets/` is original and was generated with
+`tools/make_art.py` (Python + Pillow).
 
 GitHub Actions builds the exe on every push to main. Push a tag such as
 `v0.1.0` to publish it on the Releases page.

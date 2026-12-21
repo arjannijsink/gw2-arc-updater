@@ -16,13 +16,10 @@ type Config struct {
 	LoadArcDPS bool `json:"loadArcDPS"`
 	// LaunchArgs are passed to Gw2-64.exe, e.g. ["-autologin"].
 	LaunchArgs []string `json:"launchArgs"`
-	// AutoLaunchSeconds is the splash countdown before the game starts.
-	// 0 waits for the Play button.
-	AutoLaunchSeconds int `json:"autoLaunchSeconds"`
 }
 
 func Default() Config {
-	return Config{LoadArcDPS: true, AutoLaunchSeconds: 5}
+	return Config{LoadArcDPS: true}
 }
 
 // Path is where the config file lives.
