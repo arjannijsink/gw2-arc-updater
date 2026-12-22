@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 type Config struct {
@@ -21,6 +22,8 @@ type Config struct {
 	// warn when the game was patched but ArcDPS has not been updated yet.
 	LastGameBuild int    `json:"lastGameBuild,omitempty"`
 	LastArcMD5    string `json:"lastArcMD5,omitempty"`
+	// LastArcStart is when that start happened (UTC).
+	LastArcStart time.Time `json:"lastArcStart,omitzero"`
 }
 
 func Default() Config {

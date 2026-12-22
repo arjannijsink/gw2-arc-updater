@@ -79,7 +79,7 @@ shortcut; your normal shortcut keeps your **Load ArcDPS** setting.
 | Load ArcDPS | What the launcher does |
 | --- | --- |
 | ✅ Ticked | Compares `d3d11.dll` in the game folder with the checksum on deltaconnected.com and downloads the new build only when they differ. The previous version is kept as `d3d11.dll.bak`. |
-| ⚠️ Game patched, ArcDPS not | Before starting, the launcher asks ArenaNet's servers for the current game build (the game patches itself only after it starts, so the local files are still old). If the build is newer than at your last start with ArcDPS and ArcDPS hasn't changed since, it asks whether to start without ArcDPS this time. Your **Load ArcDPS** setting stays as it is, so the next start checks again, and a new ArcDPS build is installed as usual once it's out. |
+| ⚠️ Game patched, ArcDPS not | Before starting, the launcher asks ArenaNet's servers for the current game build (the game patches itself only after it starts, so the local files are still old). If the build is newer than at your last start with ArcDPS, and ArcDPS hasn't changed since or was last published on an earlier day than the newest game update listed on the [Guild Wars 2 wiki](https://wiki.guildwars2.com/wiki/Game_updates), it asks whether to start without ArcDPS this time. Your **Load ArcDPS** setting stays as it is, so the next start checks again, and a new ArcDPS build is installed as usual once it's out. |
 | ⬜ Unticked | Renames `d3d11.dll` to `d3d11.dll.disabled`, so the game doesn't load it. Ticking it again renames it back and updates it. |
 
 ## Updating the launcher
@@ -94,7 +94,7 @@ folder isn't writable, download the new release from GitHub yourself.
 ## Settings
 
 Your choices are saved in `%APPDATA%\gw2-updater\config.json`, together with
-the game build and ArcDPS checksum from your last start with ArcDPS (for the
+the game build, ArcDPS checksum and time of your last start with ArcDPS (for the
 patch warning). Edit the file to add launch arguments for the game:
 
 ```json

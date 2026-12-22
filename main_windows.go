@@ -316,7 +316,7 @@ func (a *app) play() {
 	a.progress.SetVisible(true)
 
 	exe, args, loadArc := a.cfg.GamePath, a.cfg.LaunchArgs, a.sess.LoadArc
-	saved := patchcheck.State{Build: a.cfg.LastGameBuild, ArcMD5: a.cfg.LastArcMD5}
+	saved := patchcheck.State{Build: a.cfg.LastGameBuild, ArcMD5: a.cfg.LastArcMD5, LastStart: a.cfg.LastArcStart}
 	arc := arcdps.New(filepath.Dir(exe))
 
 	go func() {
@@ -334,7 +334,18 @@ func (a *app) play() {
 			ctx, cancel = context.WithTimeout(context.Background(), 10*time.Second)
 			arcMD5, _ = arc.RemoteMD5(ctx)
 			cancel()
-			if patchcheck.ShouldWarn(saved, live, arcMD5) {
+			// ArcDPS changed since the last start, but maybe before the
+			// patch: compare its date with the wiki's newest update day.
+			var dates patchcheck.Dates
+			if patchcheck.Patched(saved, live) && !patchcheck.SameArc(saved, live, arcMD5) {
+				ctx, cancel = context.WithTimeout(context.Background(), 3*time.Second)
+				dates.ArcModified, _ = arc.RemoteModified(ctx)
+				if !dates.ArcModified.IsZero() {
+					dates.Update, _ = patchcheck.LatestUpdate(ctx, &http.Client{Timeout: 3 * time.Second}, patchcheck.WikiAPI, time.Now())
+				}
+				cancel()
+			}
+			if patchcheck.ShouldWarn(saved, live, arcMD5, dates) {
 				switch a.askPatch() {
 				case walk.DlgCmdYes: // this start only; the setting stays on
 					loadArc = false
@@ -382,8 +393,8 @@ func (a *app) play() {
 		}
 		a.win.Synchronize(func() {
 			if loadArc && arcOK {
-				next := patchcheck.Next(saved, live, arcMD5)
-				a.cfg.LastGameBuild, a.cfg.LastArcMD5 = next.Build, next.ArcMD5
+				next := patchcheck.Next(saved, live, arcMD5, time.Now())
+				a.cfg.LastGameBuild, a.cfg.LastArcMD5, a.cfg.LastArcStart = next.Build, next.ArcMD5, next.LastStart
 				_ = a.cfg.Save()
 			}
 		})
@@ -395,7 +406,7 @@ func (a *app) play() {
 // askPatch warns that the game was patched but ArcDPS was not. Yes starts
 // without ArcDPS this once, No starts with it anyway, Cancel stops.
 func (a *app) askPatch() int {
-	msg := "Guild Wars 2 has been patched and there's no new ArcDPS yet, so it may crash the game.\n\n" +
+	msg := "Guild Wars 2 has been patched and ArcDPS hasn't been updated since, so it may crash the game.\n\n" +
 		"Start without ArcDPS this time?\n\n" +
 		"Yes: start without ArcDPS (just this once)\n" +
 		"No: start with ArcDPS anyway\n" +

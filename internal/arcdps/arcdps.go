@@ -133,6 +133,29 @@ func (m *Manager) Update(ctx context.Context) (Result, error) {
 	return Installed, nil
 }
 
+// RemoteModified returns the Last-Modified time of the published
+// d3d11.dll, or an error when the server doesn't send a usable one.
+func (m *Manager) RemoteModified(ctx context.Context) (time.Time, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, m.BaseURL+dllName, nil)
+	if err != nil {
+		return time.Time{}, err
+	}
+	req.Header.Set("User-Agent", "gw2-updater")
+	resp, err := m.Client.Do(req)
+	if err != nil {
+		return time.Time{}, err
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return time.Time{}, fmt.Errorf("head %s: %s", dllName, resp.Status)
+	}
+	t, err := http.ParseTime(resp.Header.Get("Last-Modified"))
+	if err != nil {
+		return time.Time{}, fmt.Errorf("no usable Last-Modified for %s", dllName)
+	}
+	return t.UTC(), nil
+}
+
 // RemoteMD5 returns the md5 of the d3d11.dll that deltaconnected publishes now.
 func (m *Manager) RemoteMD5(ctx context.Context) (string, error) {
 	body, err := m.get(ctx, dllName+".md5sum")

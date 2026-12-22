@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -23,8 +25,9 @@ const (
 
 // State is what the launcher remembers from the last start with ArcDPS.
 type State struct {
-	Build  int
-	ArcMD5 string
+	Build     int
+	ArcMD5    string
+	LastStart time.Time // zero when unknown (configs from v0.4.0)
 }
 
 // Source asks the API first and falls back to the CDN.
@@ -102,28 +105,124 @@ func (s Source) get(ctx context.Context, url string) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s", resp.Status)
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, 4096))
+	return io.ReadAll(io.LimitReader(resp.Body, 256<<10))
 }
 
-// ShouldWarn reports whether the game has been patched since the last start
-// with ArcDPS (the live build is higher than the saved one) while the
-// published ArcDPS is still the same build. live or arcMD5 being unknown
-// (0 or "") never warns, and neither does a first run.
-func ShouldWarn(saved State, live int, arcMD5 string) bool {
-	if saved.Build <= 0 || saved.ArcMD5 == "" || live <= 0 || arcMD5 == "" {
-		return false
-	}
-	return live > saved.Build && strings.EqualFold(arcMD5, saved.ArcMD5)
+// ShouldWarn reports whether ArcDPS hasn't been updated since a game patch:
+// rule (a) SameArc or rule (b) ArcOlderThanUpdate. Unknown values (0, "",
+// zero times) never warn, and neither does a first run.
+func ShouldWarn(saved State, live int, arcMD5 string, d Dates) bool {
+	return SameArc(saved, live, arcMD5) || ArcOlderThanUpdate(saved, live, d)
 }
 
-// Next is the state to save after a successful start with ArcDPS. A lower
-// build never replaces a higher one, and unknown values keep the old state.
-func Next(saved State, live int, arcMD5 string) State {
+// Next is the state to save after a successful start with ArcDPS at time
+// now. A lower build never replaces a higher one, and unknown values keep
+// the old state.
+func Next(saved State, live int, arcMD5 string, now time.Time) State {
 	if live <= 0 || arcMD5 == "" {
 		return saved
 	}
 	if live < saved.Build {
 		live = saved.Build
 	}
-	return State{Build: live, ArcMD5: strings.ToLower(arcMD5)}
+	return State{Build: live, ArcMD5: strings.ToLower(arcMD5), LastStart: now.UTC()}
+}
+
+// WikiAPI is the Guild Wars 2 wiki's MediaWiki API. Each game update has a
+// page titled "Game updates/YYYY-MM-DD".
+const WikiAPI = "https://wiki.guildwars2.com/api.php"
+
+// Dates are the extra facts for spotting a patch that came after an ArcDPS
+// update. A zero time means unknown.
+type Dates struct {
+	ArcModified time.Time // Last-Modified of the published d3d11.dll
+	Update      time.Time // day of the newest game update (UTC midnight)
+}
+
+// Patched reports whether the live build is higher than the saved one.
+// A first run (nothing saved) is never "patched".
+func Patched(saved State, live int) bool {
+	return saved.Build > 0 && saved.ArcMD5 != "" && live > saved.Build
+}
+
+// SameArc is rule (a): patched, and ArcDPS is still the one from the last
+// start with ArcDPS.
+func SameArc(saved State, live int, arcMD5 string) bool {
+	return Patched(saved, live) && arcMD5 != "" && strings.EqualFold(arcMD5, saved.ArcMD5)
+}
+
+// ArcOlderThanUpdate is rule (b): patched, the newest game update is on or
+// after the day of the last start with ArcDPS, and the published ArcDPS is
+// from an earlier day than that update. Without both dates it says no; the
+// wiki has no times, so ArcDPS from the update day itself doesn't count.
+func ArcOlderThanUpdate(saved State, live int, d Dates) bool {
+	if !Patched(saved, live) || d.ArcModified.IsZero() || d.Update.IsZero() {
+		return false
+	}
+	update := day(d.Update)
+	if !saved.LastStart.IsZero() && update.Before(day(saved.LastStart)) {
+		return false
+	}
+	return day(d.ArcModified).Before(update)
+}
+
+func day(t time.Time) time.Time {
+	t = t.UTC()
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+// LatestUpdate returns the day of the newest game update listed on the wiki,
+// up to today. It looks at this year, and at last year when this year has
+// none yet.
+func LatestUpdate(ctx context.Context, c *http.Client, api string, now time.Time) (time.Time, error) {
+	today := day(now)
+	for _, y := range []int{today.Year(), today.Year() - 1} {
+		latest, err := latestInYear(ctx, c, api, y, today)
+		if err != nil {
+			return time.Time{}, err
+		}
+		if !latest.IsZero() {
+			return latest, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("no game updates found on the wiki")
+}
+
+func latestInYear(ctx context.Context, c *http.Client, api string, year int, today time.Time) (time.Time, error) {
+	q := url.Values{
+		"action":   {"query"},
+		"list":     {"allpages"},
+		"apprefix": {fmt.Sprintf("Game updates/%d", year)},
+		"aplimit":  {"500"},
+		"format":   {"json"},
+	}
+	body, err := Source{Client: c}.get(ctx, api+"?"+q.Encode())
+	if err != nil {
+		return time.Time{}, err
+	}
+	var r struct {
+		Query struct {
+			AllPages []struct {
+				Title string `json:"title"`
+			} `json:"allpages"`
+		} `json:"query"`
+	}
+	if err := json.Unmarshal(body, &r); err != nil {
+		return time.Time{}, fmt.Errorf("wiki: %w", err)
+	}
+	var latest time.Time
+	for _, p := range r.Query.AllPages {
+		s, ok := strings.CutPrefix(p.Title, "Game updates/")
+		if !ok || len(s) != len("2006-01-02") {
+			continue
+		}
+		t, err := time.Parse("2006-01-02", s)
+		if err != nil || t.After(today) {
+			continue
+		}
+		if t.After(latest) {
+			latest = t
+		}
+	}
+	return latest, nil
 }

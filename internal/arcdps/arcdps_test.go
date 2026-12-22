@@ -92,3 +92,33 @@ func TestChecksumMismatchKeepsOldDll(t *testing.T) {
 		t.Fatalf("dll changed to %q", b)
 	}
 }
+
+func TestRemoteModified(t *testing.T) {
+	for name, c := range map[string]struct {
+		header string
+		ok     bool
+	}{
+		"present":   {"Sun, 15 Nov 2026 23:02:24 GMT", true},
+		"missing":   {"", false},
+		"malformed": {"last tuesday", false},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodHead {
+				t.Errorf("%s: method %s", name, r.Method)
+			}
+			if c.header != "" {
+				w.Header().Set("Last-Modified", c.header)
+			}
+		}))
+		m := New(t.TempDir())
+		m.BaseURL = srv.URL + "/"
+		got, err := m.RemoteModified(context.Background())
+		srv.Close()
+		if (err == nil) != c.ok {
+			t.Errorf("%s: err %v", name, err)
+		}
+		if c.ok && got.Format("2006-01-02T15:04:05Z07:00") != "2026-11-15T23:02:24Z" {
+			t.Errorf("%s: got %v", name, got)
+		}
+	}
+}
