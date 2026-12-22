@@ -122,9 +122,7 @@ GOOS=windows GOARCH=amd64 go build -ldflags "-H windowsgui -s -w" -o dist/gw2-up
 go run github.com/akavel/rsrc@v0.10.2 -manifest gw2-updater.manifest -ico assets/icon.ico -arch amd64 -o rsrc_windows_amd64.syso
 ```
 
-The artwork in `assets/` is original and was made with `tools/make_art.py`
-(Python, numpy and Pillow, with the [Cinzel](https://github.com/google/fonts/tree/main/ofl/cinzel)
-font, SIL Open Font License): `python3 tools/make_art.py path/to/Cinzel.ttf`.
+The artwork in `assets/` is original.
 
 GitHub Actions builds the exe on every push to `main`. Push a tag such as
 `v0.3.0` to publish it on the Releases page.
