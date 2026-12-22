@@ -91,7 +91,7 @@ func (m *Manager) Update(ctx context.Context) (Result, error) {
 		return UpToDate, fmt.Errorf("enable ArcDPS: %w", err)
 	}
 
-	remote, err := m.remoteMD5(ctx)
+	remote, err := m.RemoteMD5(ctx)
 	if err != nil {
 		return UpToDate, err
 	}
@@ -133,7 +133,8 @@ func (m *Manager) Update(ctx context.Context) (Result, error) {
 	return Installed, nil
 }
 
-func (m *Manager) remoteMD5(ctx context.Context) (string, error) {
+// RemoteMD5 returns the md5 of the d3d11.dll that deltaconnected publishes now.
+func (m *Manager) RemoteMD5(ctx context.Context) (string, error) {
 	body, err := m.get(ctx, dllName+".md5sum")
 	if err != nil {
 		return "", err

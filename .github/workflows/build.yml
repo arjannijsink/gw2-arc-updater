@@ -19,7 +19,13 @@ jobs:
           go-version-file: go.mod
       - run: go vet ./...
       - run: go test ./...
-      - run: go build -ldflags "-H windowsgui -s -w" -o dist/gw2-updater.exe .
+      - name: build
+        shell: bash
+        run: |
+          version=dev
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then version="$GITHUB_REF_NAME"; fi
+          go build -ldflags "-H windowsgui -s -w -X main.version=$version" -o dist/gw2-updater.exe .
+          (cd dist && sha256sum gw2-updater.exe > gw2-updater.exe.sha256)
       - uses: actions/upload-artifact@v7
         with:
           name: gw2-updater
@@ -27,4 +33,6 @@ jobs:
       - if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
-          files: dist/gw2-updater.exe
+          files: |
+            dist/gw2-updater.exe
+            dist/gw2-updater.exe.sha256

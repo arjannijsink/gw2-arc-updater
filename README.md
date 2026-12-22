@@ -24,15 +24,19 @@ instead of the normal shortcut: it fetches the latest ArcDPS when there is a
 new build, and then starts Guild Wars 2.
 
 Right after a game patch, ArcDPS can crash the game until its author releases
-a fix. For those days you untick **Load ArcDPS** and the game starts without
-it. Tick it again once a fixed build is out.
+a fix. The launcher notices when that happens and offers to start the game
+without ArcDPS, just that once.
 
 ## Features
 
 - 🔄 **Automatic ArcDPS updates**: only downloads when the published checksum
   changes, and keeps the previous version as a backup.
-- 🛑 **One-click ArcDPS toggle**: start the game without ArcDPS after a patch,
-  without deleting anything.
+- ⚠️ **Patch warning**: tells you when Guild Wars 2 has been patched but
+  ArcDPS hasn't been updated since, and offers to start without it.
+- 🛑 **One-click ArcDPS toggle**: start the game without ArcDPS whenever you
+  like, without deleting anything.
+- ⬆️ **Updates itself**: when a new launcher release is out, an **Update**
+  button appears in the window.
 - 🔍 **Finds your game**: detects Guild Wars 2 by itself (standalone or Steam),
   or lets you pick `Gw2-64.exe`.
 - ⚙️ **Launch arguments**: pass your usual arguments, such as `-autologin`, to
@@ -74,12 +78,23 @@ it. Tick it again once a fixed build is out.
 | Load ArcDPS | What the launcher does |
 | --- | --- |
 | ✅ Ticked | Compares `d3d11.dll` in the game folder with the checksum on deltaconnected.com and downloads the new build only when they differ. The previous version is kept as `d3d11.dll.bak`. |
+| ⚠️ Game patched, ArcDPS not | Before starting, the launcher asks ArenaNet's servers for the current game build (the game patches itself only after it starts, so the local files are still old). If the build is newer than at your last start with ArcDPS and ArcDPS hasn't changed since, it asks whether to start without ArcDPS this time. Your **Load ArcDPS** setting stays as it is, so the next start checks again, and a new ArcDPS build is installed as usual once it's out. |
 | ⬜ Unticked | Renames `d3d11.dll` to `d3d11.dll.disabled`, so the game doesn't load it. Ticking it again renames it back and updates it. |
+
+## Updating the launcher
+
+The window shows the launcher's version in the bottom-left corner. When a newer
+release is published on GitHub, an **Update to vX.Y.Z** button appears next to
+**Quit**. Clicking it downloads the new `gw2-updater.exe`, checks it against the
+release's SHA-256 checksum, puts it in place of the running exe (under the same
+file name) and restarts. Nothing is downloaded until you click. If the exe's
+folder isn't writable, download the new release from GitHub yourself.
 
 ## Settings
 
-Your choices are saved in `%APPDATA%\gw2-updater\config.json`. Edit the file
-to add launch arguments for the game:
+Your choices are saved in `%APPDATA%\gw2-updater\config.json`, together with
+the game build and ArcDPS checksum from your last start with ArcDPS (for the
+patch warning). Edit the file to add launch arguments for the game:
 
 ```json
 {

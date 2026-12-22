@@ -7,7 +7,9 @@ import (
 	"context"
 	"image"
 	_ "image/jpeg"
+	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"time"
 
@@ -19,7 +21,12 @@ import (
 	"github.com/arjannijsink/gw2-arc-updater/internal/arcdps"
 	"github.com/arjannijsink/gw2-arc-updater/internal/config"
 	"github.com/arjannijsink/gw2-arc-updater/internal/gw2"
+	"github.com/arjannijsink/gw2-arc-updater/internal/patchcheck"
+	"github.com/arjannijsink/gw2-arc-updater/internal/selfupdate"
 )
+
+// version is set at build time: -ldflags "-X main.version=v0.4.0".
+var version = "dev"
 
 type app struct {
 	cfg config.Config
@@ -31,6 +38,10 @@ type app struct {
 	progress  *walk.ProgressBar
 	playBtn   *walk.PushButton
 	changeBtn *walk.PushButton
+	updateBtn *walk.PushButton
+
+	exe     string             // path of this launcher's exe
+	release selfupdate.Release // newer release, once found
 
 	busy bool
 }
@@ -56,6 +67,13 @@ func main() {
 		}
 	}
 	a := &app{cfg: cfg}
+	if p, err := os.Executable(); err == nil {
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			p = r
+		}
+		a.exe = p
+		go cleanupOld(p)
+	}
 	if err := a.run(); err != nil {
 		walk.MsgBox(nil, "GW2 Arc Updater", err.Error(), walk.MsgBoxIconError)
 	}
@@ -128,7 +146,9 @@ func (a *app) run() error {
 					Composite{
 						Layout: HBox{MarginsZero: true},
 						Children: []Widget{
+							Label{Text: version, TextColor: mutedColor},
 							HSpacer{},
+							PushButton{AssignTo: &a.updateBtn, Visible: false, MinSize: Size{Width: 120}, OnClicked: a.selfUpdate},
 							PushButton{Text: "Quit", MinSize: Size{Width: 90}, OnClicked: func() { a.win.Close() }},
 							PushButton{AssignTo: &a.playBtn, Text: "Play", MinSize: Size{Width: 120}, OnClicked: a.play},
 						},
@@ -172,11 +192,80 @@ func (a *app) start() {
 	if !gw2.Valid(a.cfg.GamePath) {
 		a.setPath("")
 		a.status.SetText("Guild Wars 2 was not found. Pick Gw2-64.exe to continue.")
+		a.checkForUpdate()
 		a.choosePath()
 		return
 	}
 	a.setPath(a.cfg.GamePath)
 	a.status.SetText("Ready.")
+	a.checkForUpdate()
+}
+
+// cleanupOld removes the exe.old left by a previous self-update. The old
+// process may still be closing, so it retries for a few seconds.
+func cleanupOld(exe string) {
+	for i := 0; i < 10; i++ {
+		if selfupdate.Cleanup(exe) == nil {
+			return
+		}
+		time.Sleep(time.Second)
+	}
+}
+
+// checkForUpdate looks for a newer release in the background. Any failure
+// means "no update" and shows nothing.
+func (a *app) checkForUpdate() {
+	if a.exe == "" {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		c := selfupdate.Client{HTTP: &http.Client{Timeout: 10 * time.Second}}
+		rel, err := c.Latest(ctx)
+		if err != nil || !selfupdate.Newer(version, rel.Version) {
+			return
+		}
+		a.win.Synchronize(func() {
+			a.release = rel
+			a.updateBtn.SetText("Update to " + rel.Version)
+			a.updateBtn.SetVisible(true)
+			a.updateBtn.SetEnabled(!a.busy)
+		})
+	}()
+}
+
+// selfUpdate downloads the newer release, swaps it in, starts it and quits.
+func (a *app) selfUpdate() {
+	if a.busy || a.release.Version == "" {
+		return
+	}
+	a.busy = true
+	a.setControls(false)
+	a.progress.SetVisible(true)
+	a.status.SetText("Downloading " + a.release.Version + "…")
+	rel, exe := a.release, a.exe
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		err := selfupdate.Client{HTTP: &http.Client{}}.Install(ctx, rel, exe)
+		cancel()
+		if err != nil {
+			a.win.Synchronize(func() {
+				walk.MsgBox(a.win, "GW2 Arc Updater", "The update could not be installed:\n"+err.Error(), walk.MsgBoxIconError)
+			})
+			a.reset()
+			return
+		}
+		if err := exec.Command(exe).Start(); err != nil {
+			a.win.Synchronize(func() {
+				walk.MsgBox(a.win, "GW2 Arc Updater", rel.Version+" is installed, but could not be started:\n"+err.Error()+"\n\nStart the launcher again yourself.", walk.MsgBoxIconWarning)
+				a.win.Close()
+			})
+			return
+		}
+		a.win.Synchronize(func() { a.win.Close() })
+	}()
 }
 
 func (a *app) setPath(p string) {
@@ -218,15 +307,40 @@ func (a *app) play() {
 	}
 	a.busy = true
 	a.save()
-	for _, w := range []walk.Widget{a.playBtn, a.changeBtn, a.arcCheck} {
-		w.SetEnabled(false)
-	}
+	a.setControls(false)
 	a.progress.SetVisible(true)
 
 	exe, args, loadArc := a.cfg.GamePath, a.cfg.LaunchArgs, a.cfg.LoadArcDPS
+	saved := patchcheck.State{Build: a.cfg.LastGameBuild, ArcMD5: a.cfg.LastArcMD5}
 	arc := arcdps.New(filepath.Dir(exe))
 
 	go func() {
+		// Is the game newer than at the last start with ArcDPS, while
+		// ArcDPS itself is not? Then it may crash the patched game.
+		var live int
+		var arcMD5 string
+		arcOK := false
+		if loadArc {
+			a.setStatus("Checking for a game patch…")
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			src := patchcheck.Source{Client: &http.Client{Timeout: 5 * time.Second}, API: patchcheck.APIURL, CDN: patchcheck.CDNURL}
+			live, _ = src.LiveBuild(ctx)
+			cancel()
+			ctx, cancel = context.WithTimeout(context.Background(), 10*time.Second)
+			arcMD5, _ = arc.RemoteMD5(ctx)
+			cancel()
+			if patchcheck.ShouldWarn(saved, live, arcMD5) {
+				switch a.askPatch() {
+				case walk.DlgCmdYes: // this start only; the setting stays on
+					loadArc = false
+				case walk.DlgCmdNo:
+				default:
+					a.reset()
+					return
+				}
+			}
+		}
+
 		if loadArc {
 			a.setStatus("Checking for ArcDPS updates…")
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -239,6 +353,7 @@ func (a *app) play() {
 					return
 				}
 			} else {
+				arcOK = true
 				a.setStatus(res.String() + ".")
 			}
 		} else {
@@ -260,9 +375,37 @@ func (a *app) play() {
 			a.reset()
 			return
 		}
+		a.win.Synchronize(func() {
+			if loadArc && arcOK {
+				next := patchcheck.Next(saved, live, arcMD5)
+				a.cfg.LastGameBuild, a.cfg.LastArcMD5 = next.Build, next.ArcMD5
+				_ = a.cfg.Save()
+			}
+		})
 		time.Sleep(800 * time.Millisecond)
 		a.win.Synchronize(func() { a.win.Close() })
 	}()
+}
+
+// askPatch warns that the game was patched but ArcDPS was not. Yes starts
+// without ArcDPS this once, No starts with it anyway, Cancel stops.
+func (a *app) askPatch() int {
+	msg := "Guild Wars 2 has been patched and there's no new ArcDPS yet, so it may crash the game.\n\n" +
+		"Start without ArcDPS this time?\n\n" +
+		"Yes: start without ArcDPS (just this once)\n" +
+		"No: start with ArcDPS anyway\n" +
+		"Cancel: don't start"
+	answer := make(chan int, 1)
+	a.win.Synchronize(func() {
+		answer <- walk.MsgBox(a.win, "GW2 Arc Updater", msg, walk.MsgBoxYesNoCancel|walk.MsgBoxIconWarning)
+	})
+	return <-answer
+}
+
+func (a *app) setControls(on bool) {
+	for _, w := range []walk.Widget{a.playBtn, a.changeBtn, a.arcCheck, a.updateBtn} {
+		w.SetEnabled(on)
+	}
 }
 
 func (a *app) setStatus(s string) { a.win.Synchronize(func() { a.status.SetText(s) }) }
@@ -280,9 +423,8 @@ func (a *app) reset() {
 	a.win.Synchronize(func() {
 		a.busy = false
 		a.progress.SetVisible(false)
-		for _, w := range []walk.Widget{a.playBtn, a.changeBtn, a.arcCheck} {
-			w.SetEnabled(true)
-		}
+		a.setControls(true)
+		a.playBtn.SetEnabled(gw2.Valid(a.cfg.GamePath))
 		a.status.SetText("Ready.")
 	})
 }

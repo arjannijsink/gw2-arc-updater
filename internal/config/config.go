@@ -16,6 +16,11 @@ type Config struct {
 	LoadArcDPS bool `json:"loadArcDPS"`
 	// LaunchArgs are passed to Gw2-64.exe, e.g. ["-autologin"].
 	LaunchArgs []string `json:"launchArgs"`
+	// LastGameBuild and LastArcMD5 are the live game build and the
+	// published ArcDPS md5 at the last start with ArcDPS. They are used to
+	// warn when the game was patched but ArcDPS has not been updated yet.
+	LastGameBuild int    `json:"lastGameBuild,omitempty"`
+	LastArcMD5    string `json:"lastArcMD5,omitempty"`
 }
 
 func Default() Config {
