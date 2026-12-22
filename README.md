@@ -108,7 +108,8 @@ go run github.com/akavel/rsrc@v0.10.2 -manifest gw2-updater.manifest -ico assets
 ```
 
 The artwork in `assets/` is original and was made with `tools/make_art.py`
-(Python and Pillow).
+(Python, numpy and Pillow, with the [Cinzel](https://github.com/google/fonts/tree/main/ofl/cinzel)
+font, SIL Open Font License): `python3 tools/make_art.py path/to/Cinzel.ttf`.
 
 GitHub Actions builds the exe on every push to `main`. Push a tag such as
 `v0.3.0` to publish it on the Releases page.

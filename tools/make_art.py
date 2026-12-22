@@ -1,234 +1,172 @@
-"""Generate original splash art and icon for gw2-arc-updater."""
-import math
-import random
+"""Draws assets/splash.jpg and assets/icon.ico (original artwork: a dragon eye).
+
+Usage, from the repo root: python3 tools/make_art.py path/to/Cinzel.ttf
+Needs numpy and Pillow. Font: Cinzel (SIL OFL), github.com/google/fonts, ofl/cinzel.
+"""
 import sys
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageChops
-
-OUT = sys.argv[1]
-random.seed(7)
-
-W, H = 1280, 640
-ORANGE = (255, 138, 40)
-AMBER = (255, 196, 90)
-EMBER = (232, 72, 28)
-CYAN = (80, 200, 255)
-FONT_BOLD = "/usr/share/fonts/opentype/inter/InterDisplay-Bold.otf"
-FONT_XB = "/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf"
-FONT_REG = "/usr/share/fonts/opentype/inter/Inter-SemiBold.otf"
-
-
-def glow(layer, radius, strength=1.0):
-    out = layer.copy()
-    for r, k in ((radius, 0.9 * strength), (max(1, radius // 3), 0.6 * strength)):
-        b = layer.filter(ImageFilter.GaussianBlur(r)).point(lambda v, k=k: min(255, int(v * k)))
-        out = ImageChops.add(out, b)
-    return out
-
-
-def background(w, h):
-    bg = Image.new("RGB", (w, h))
-    px = bg.load()
-    cx, cy = w / 2, h * 0.42
-    for y in range(h):
-        for x in range(w):
-            d = math.hypot((x - cx) / w, (y - cy) / h)
-            base = max(0.0, 1 - d * 1.6)
-            r = 10 + 22 * base
-            g = 14 + 26 * base
-            b = 20 + 34 * base
-            # ember glow from the bottom
-            e = max(0.0, (y / h) - 0.6) * 2.2
-            side = 0.5 + 0.5 * math.cos((x / w) * math.pi * 2)
-            r += 90 * e * side
-            g += 30 * e * side
-            px[x, y] = (int(r), int(g), int(b))
-    noise = Image.effect_noise((w, h), 18).convert("RGB")
-    bg = ImageChops.add(bg, ImageChops.multiply(noise, Image.new("RGB", (w, h), (24, 24, 28))))
-    return bg
-
-
-def grid(w, h):
-    g = Image.new("RGB", (w, h))
-    d = ImageDraw.Draw(g)
-    for x in range(0, w, 40):
-        d.line([(x, 0), (x, h)], fill=(18, 26, 34))
-    for y in range(0, h, 40):
-        d.line([(0, y), (w, y)], fill=(18, 26, 34))
-    return g
-
-
-def circuits(w, h, cx, cy, ring_r):
-    lay = Image.new("RGB", (w, h))
-    d = ImageDraw.Draw(lay)
-    for side in (-1, 1):
-        for i in range(9):
-            y0 = cy - 150 + i * 36 + random.randint(-6, 6)
-            x_start = cx + side * (ring_r + 18)
-            x_mid = x_start + side * random.randint(40, 110)
-            y_mid = y0 + random.choice((-1, 1)) * random.randint(10, 50)
-            x_end = x_mid + side * random.randint(140, 300)
-            col = ORANGE if (i + (side > 0)) % 3 else CYAN
-            col = tuple(int(c * random.uniform(0.55, 0.95)) for c in col)
-            pts = [(x_start, y0), (x_mid - side * 20, y0), (x_mid, y_mid), (x_end, y_mid)]
-            d.line(pts, fill=col, width=2)
-            r = 4
-            d.ellipse([x_end - r, y_mid - r, x_end + r, y_mid + r], outline=col, width=2)
-            if random.random() < 0.5:
-                d.ellipse([x_end - 2, y_mid - 2, x_end + 2, y_mid + 2], fill=AMBER)
-    return lay
-
-
-def ring(w, h, cx, cy, r, scale=1.0):
-    lay = Image.new("RGB", (w, h))
-    d = ImageDraw.Draw(lay)
-    box = [cx - r, cy - r, cx + r, cy + r]
-    t = max(2, int(9 * scale))
-    d.arc(box, 200, 330, fill=CYAN, width=t)
-    d.arc(box, 345, 95, fill=ORANGE, width=t)
-    d.arc(box, 110, 185, fill=EMBER, width=t)
-    r2 = r - int(16 * scale)
-    d.arc([cx - r2, cy - r2, cx + r2, cy + r2], 0, 360, fill=(60, 50, 44), width=max(1, int(2 * scale)))
-    r3 = r + int(22 * scale)
-    if scale > 0.5:
-        for a in range(0, 360, 6):
-            if 60 < a < 120 or 240 < a < 300:
-                continue
-            x1 = cx + r3 * math.cos(math.radians(a))
-            y1 = cy + r3 * math.sin(math.radians(a))
-            x2 = cx + (r3 + 6) * math.cos(math.radians(a))
-            y2 = cy + (r3 + 6) * math.sin(math.radians(a))
-            d.line([(x1, y1), (x2, y2)], fill=(70, 70, 76), width=1)
-    return lay
-
-
-def emblem(w, h, cx, cy, s):
-    """Original emblem: a flame-edged chevron (an 'arc' rising) with an ember core."""
-    lay = Image.new("RGB", (w, h))
-    mask = Image.new("L", (w, h))
-    d = ImageDraw.Draw(mask)
-    # outer chevron
-    pts = [
-        (cx, cy - 1.0 * s),
-        (cx + 0.78 * s, cy + 0.62 * s),
-        (cx + 0.44 * s, cy + 0.62 * s),
-        (cx, cy - 0.30 * s),
-        (cx - 0.44 * s, cy + 0.62 * s),
-        (cx - 0.78 * s, cy + 0.62 * s),
-    ]
-    d.polygon(pts, fill=255)
-    # flame tongues along the outer edges
-    for k, (t, ln) in enumerate(((0.30, 0.34), (0.55, 0.30), (0.80, 0.24))):
-        for side in (-1, 1):
-            bx = cx + side * 0.78 * s * t
-            by = cy - 1.0 * s + 1.62 * s * t
-            pts = []
-            # leading edge curves out and up to a tip, trailing edge falls back
-            for i in range(13):
-                u = i / 12
-                pts.append((bx + side * ln * s * (u ** 0.7) * 0.9, by - 0.10 * s - ln * s * 0.9 * u * u))
-            for i in range(13):
-                u = 1 - i / 12
-                pts.append((bx + side * (ln * s * 0.9 * u + 0.04 * s) * 0.75, by + 0.10 * s - ln * s * 0.55 * u ** 1.6))
-            d.polygon(pts, fill=255)
-    # ember diamond core
-    core = [(cx, cy + 0.08 * s), (cx + 0.16 * s, cy + 0.32 * s), (cx, cy + 0.56 * s), (cx - 0.16 * s, cy + 0.32 * s)]
-    d.polygon(core, fill=255)
-    # vertical gradient fill
-    grad = Image.new("RGB", (w, h))
-    gd = ImageDraw.Draw(grad)
-    top, bot = cy - 1.1 * s, cy + 0.7 * s
-    for y in range(int(top), int(bot) + 1):
-        t = (y - top) / (bot - top)
-        c = tuple(int(AMBER[i] * (1 - t) + EMBER[i] * t) for i in range(3))
-        gd.line([(0, y), (w, y)], fill=c)
-    lay.paste(grad, (0, 0), mask)
-    # dark inner cut for depth
-    inner = Image.new("L", (w, h))
-    ImageDraw.Draw(inner).polygon(
-        [(cx, cy - 0.62 * s), (cx + 0.52 * s, cy + 0.50 * s), (cx + 0.47 * s, cy + 0.50 * s), (cx, cy - 0.48 * s),
-         (cx - 0.47 * s, cy + 0.50 * s), (cx - 0.52 * s, cy + 0.50 * s)], fill=150)
-    lay.paste((90, 24, 8), (0, 0), inner)
-    return lay
-
-
-def embers(w, h, n):
-    lay = Image.new("RGB", (w, h))
-    d = ImageDraw.Draw(lay)
+import numpy as np
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
+FONT=sys.argv[1]
+def lerp(a,b,t): return a+(b-a)*t
+def ss(a,b,x):
+    t=np.clip((x-a)/(b-a),0,1); return t*t*(3-2*t)
+def noise(h,w,cy,cx,rng):
+    g=rng.random((cy+3,cx+3)).astype(np.float32)
+    im=Image.fromarray(g).resize((int(w*(cx+3)/cx),int(h*(cy+3)/cy)),Image.BICUBIC)
+    return np.asarray(im)[:h,:w]
+def fbm(h,w,cells,oct,rng,ax=1.0,gain=.5):
+    o=np.zeros((h,w),np.float32);a=1;s=0
+    for i in range(oct):
+        c=cells*2**i
+        o+=a*noise(h,w,max(1,int(c*h/w*ax)),max(1,int(c)),rng);s+=a;a*=gain
+    return o/s
+def blur(a,s):
+    if a.ndim==3: return np.dstack([blur(a[...,i],s) for i in range(a.shape[2])])
+    p=int(s*3)+1; b=np.pad(a,p,mode='edge'); h,w=b.shape
+    fy=np.fft.fftfreq(h)[:,None]; fx=np.fft.rfftfreq(w)[None]
+    g=np.exp(-2*np.pi**2*s*s*(fx*fx+fy*fy))
+    return np.fft.irfft2(np.fft.rfft2(b)*g,s=(h,w))[p:-p,p:-p].astype(np.float32)
+def samp(a,y,x):
+    h,w=a.shape; y=np.clip(y,0,h-1.001); x=np.clip(x,0,w-1.001)
+    y0=y.astype(int);x0=x.astype(int);fy=y-y0;fx=x-x0
+    return (a[y0,x0]*(1-fx)+a[y0,x0+1]*fx)*(1-fy)+(a[y0+1,x0]*(1-fx)+a[y0+1,x0+1]*fx)*fy
+def tone(c):
+    c=np.maximum(c,0); c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14)
+    return np.clip(c,0,1)**(1/2.2)
+def over(c,m,col): return c*(1-m[...,None])+np.asarray(col,np.float32)*m[...,None]
+def embers(h,w,n,rng,cx,spread,ymax,size=1.0):
+    e=np.zeros((h,w,3),np.float32)
     for _ in range(n):
-        x = random.uniform(0, w)
-        y = h - abs(random.gauss(0, h * 0.25))
-        r = random.choice((1, 1, 1, 2, 2, 3))
-        c = random.choice((ORANGE, AMBER, EMBER))
-        d.ellipse([x - r, y - r, x + r, y + r], fill=c)
-    return lay
-
-
-def text_gradient(img, xy, text, font, c1, c2):
-    mask = Image.new("L", img.size)
-    ImageDraw.Draw(mask).text(xy, text, font=font, fill=255)
-    bbox = mask.getbbox()
-    grad = Image.new("RGB", img.size)
-    gd = ImageDraw.Draw(grad)
-    for y in range(bbox[1], bbox[3] + 1):
-        t = (y - bbox[1]) / max(1, bbox[3] - bbox[1])
-        gd.line([(0, y), (img.width, y)], fill=tuple(int(c1[i] * (1 - t) + c2[i] * t) for i in range(3)))
-    shadow = Image.new("RGB", img.size)
-    shadow.paste((0, 0, 0), (0, 0), mask.filter(ImageFilter.GaussianBlur(6)))
-    img.paste((0, 0, 0), (3, 4), mask.filter(ImageFilter.GaussianBlur(4)))
-    img.paste(grad, (0, 0), mask)
-    return mask
-
-
+        x=rng.normal(cx,spread);y=ymax-abs(rng.normal(0,h*.38));r=rng.choice([.8,1,1.3,1.9,2.8],p=[.35,.3,.2,.1,.05])*size
+        an=rng.uniform(-2.4,-.7);L=rng.uniform(0,3)*r
+        x0,x1=int(x-16),int(x+17);y0,y1=int(y-16),int(y+17)
+        if x0<0 or y0<0 or x1>=w or y1>=h: continue
+        yy,xx=np.mgrid[y0:y1,x0:x1];dx=xx-x;dy=yy-y
+        t=np.clip(dx*np.cos(an)+dy*np.sin(an),-L,L);d=np.hypot(dx-t*np.cos(an),dy-t*np.sin(an))
+        g=np.exp(-(d/r)**2)*rng.uniform(1.2,5)
+        e[y0:y1,x0:x1]+=g[...,None]*np.array([1,.36,.08])
+    return e*.9+blur(e,2.2)*.8+blur(e,11)*1.1
+def font(size,wght):
+    t=ImageFont.truetype(FONT,size);t.set_variation_by_axes([wght]);return t
+def spaced(h,w,txt,f,cy,track,s=2):
+    im=Image.new('L',(w*s,h*s));d=ImageDraw.Draw(im)
+    W=sum(d.textlength(c,font=f)+track*s for c in txt)-track*s
+    x=(w*s-W)/2
+    for c in txt:
+        d.text((x,cy*s),c,font=f,fill=255,anchor='lm');x+=d.textlength(c,font=f)+track*s
+    return np.asarray(im.resize((w,h),Image.LANCZOS)).astype(np.float32)/255,W/s
+def title(c,h,w,cy,size,rule,track=10):
+    m,W=spaced(h,w,"GW2 ARC UPDATER",font(size*2,800),cy,track)
+    sh=blur(m,14); c=c*(1-.8*np.clip(sh*1.6,0,1))[...,None]
+    yy=np.mgrid[0:h,0:w][0]; t=np.clip((yy-(cy-size*.36))/(size*.72),0,1)[...,None]
+    g=lerp(np.array([1.0,.86,.62]),np.array([.62,.30,.11]),t**1.2)
+    # bevel light from above
+    gy=np.gradient(blur(m,1.3),axis=0); g=g+np.clip(gy,0,1)[...,None]*2.2*np.array([1,.85,.6])-np.clip(-gy,0,1)[...,None]*.7
+    c=c*(1-m[...,None])+np.clip(g,.03,3)*m[...,None]
+    c+=blur(m,22)[...,None]*np.array(rule)*.16
+    s,W2=spaced(h,w,"KEEPS ARCDPS UP TO DATE",font(27*2,600),cy+size*.98,7)
+    c=over(c,s*.85,(.42,.36,.31))
+    yy,xx=np.mgrid[0:h,0:w]
+    for sg in(-1,1):
+        d=(xx-w/2)*sg-W2/2-34
+        ln=ss(0,4,d)*(1-np.clip(d/230,0,1))*np.exp(-((yy-(cy+size*.98))/1.1)**2)
+        c+=ln[...,None]*np.array(rule)*.7
+    return c
+def eye_art(W,H,cx,cy,R,seed=5,wide=1.0,nseed=900,icon=False):
+    rng=np.random.default_rng(seed); yy,xx=np.mgrid[0:H,0:W].astype(np.float32)
+    dx=(xx-cx)/R;dy=(yy-cy)/R
+    # tilt eye slightly for menace
+    a=-.10 if not icon else -.16
+    ex=dx*np.cos(a)-dy*np.sin(a);ey=dx*np.sin(a)+dy*np.cos(a)
+    hw=1.95*wide
+    u=np.clip(ex/hw,-1,1)
+    up=-.98*(1-np.abs(u)**2.0)**.85*(1+.18*u); lo=.86*(1-np.abs(u)**2.2)**.95*(1-.12*u)
+    inside=np.minimum(ey-up,lo-ey); inside=np.where(np.abs(ex)<hw,inside,-np.hypot(np.abs(ex)-hw,ey))
+    # scales: voronoi with size growing away from the eye
+    pts=[]
+    dist=lambda x,y:np.hypot(x/1.55,y)
+    tries=0
+    while len(pts)<nseed and tries<60000:
+        tries+=1
+        x=rng.uniform(-cx/R-.3,(W-cx)/R+.3);y=rng.uniform(-cy/R-.3,(H-cy)/R+.3)
+        r=.10+.085*max(0,dist(x,y)-1)
+        if dist(x,y)<.85: continue
+        if all((x-p[0])**2+(y-p[1])**2>(r*1.25)**2 for p in pts): pts.append((x,y,r))
+    P=np.array(pts,np.float32)
+    wx=dx+.05*(fbm(H,W,9,3,rng)-.5);wy=dy+.05*(fbm(H,W,9,3,rng)-.5)
+    f1=np.full((H,W),9.,np.float32);f2=f1.copy();idx=np.zeros((H,W),int)
+    for i,(x,y,r) in enumerate(P):
+        # elongated along the radial direction
+        L=np.hypot(x,y);c,s=x/L,y/L
+        px=wx-x;py=wy-y;rad=px*c+py*s;tan=-px*s+py*c
+        d=np.sqrt((rad/1.35)**2+tan**2)/r
+        n=d<f1;f2=np.where(n,f1,np.minimum(f2,d));idx=np.where(n,i,idx);f1=np.where(n,d,f1)
+    edge=f2-f1; hgt=ss(0,.55,edge)*(1-.25*f1**2)
+    rough=fbm(H,W,60,4,rng); hgt=hgt+.10*rough
+    # orbital ridges around the lids
+    ridge=np.exp(-((inside+.13)/.085)**2)*1.1+np.exp(-((inside+.36)/.10)**2)*.45
+    hgt=blur(hgt*ss(0.02,.35,-inside)+ridge,1.4*R/230)
+    gy,gx=np.gradient(hgt);k=R*.075;nx,ny,nz=-gx*k,-gy*k,np.ones_like(gx)
+    n=np.sqrt(nx*nx+ny*ny+1);nx/=n;ny/=n;nz=nz/n
+    # key: cool from above-left; warm: from the eye itself
+    lx,ly,lz=-.45,-.72,.52
+    key=np.clip(nx*lx+ny*ly+nz*lz,0,1); spec=np.clip(nx*-.3+ny*-.55+nz*.78,0,1)**28
+    dl=np.sqrt(dx*dx+dy*dy)+1e-4; warm=np.clip(-(nx*dx+ny*dy)/dl*.95+nz*.22,0,1)
+    fall=1/(1+(np.maximum(-inside,0)*3.6)**2)
+    var=rng.uniform(.65,1.25,len(P))[idx]; hot=rng.uniform(0,1,len(P))[idx]
+    base=np.dstack([.105*var,.050*var+.01*hot,.048*var])*(.6+.8*rough)[...,None]
+    cav=(.18+.82*ss(0,.30,edge))[...,None]; cav=np.where((inside>-.24)[...,None],1,cav)
+    vig=np.exp(-((dx/3.0)**2+(dy/1.75)**2))[...,None]
+    c=base*cav*(key[...,None]*np.array([.62,.85,1.25])*1.15*(.12+.8*vig)+.03)
+    c+=spec[...,None]*np.array([.35,.45,.6])*.30*cav*(.15+.85*vig)
+    c+=(warm*fall)[...,None]*np.array([1.5,.27,.035])*.34*cav*(.35+.65*rough)[...,None]
+    # molten light in seams near the eye
+    seam=(1-ss(0,.16,edge))*fall**2.2*ss(.2,.5,-inside)*fbm(H,W,14,3,rng)*2
+    c+=seam[...,None]*np.array([1.6,.24,.02])*.55
+    # iris
+    r=np.hypot(ex,ey);th=np.arctan2(ey,ex);ir=1.02
+    pn=fbm(256,2048,150,4,rng,ax=.10); pn[:, -200:]=lerp(pn[:,-200:],pn[:,:200][:,::-1],np.linspace(0,1,200)[None])
+    fib=samp(pn,np.clip(r/ir,0,1)*250,(th/(2*np.pi)+.5)*2040+8*np.sin(r*9))
+    fib2=samp(pn,np.clip(r/ir,0,1)*90+100,((th/(2*np.pi)+.5)*2040*.5+300)%2040)
+    fb=np.clip((fib-.5)*3.6+.5,0,1.6); fb2=np.clip((fib2-.5)*3+.5,0,1.5)
+    slit=.215*(1-np.clip(np.abs(ey)/.90,0,1)**1.7)
+    pd=np.abs(ex)-slit; ring=np.exp(-np.maximum(pd,0)*5.2)
+    t=np.clip(r/ir,0,1)
+    col=lerp(np.array([2.3,1.05,.16]),np.array([1.15,.20,.018]),ss(.10,.62,t)[...,None])
+    col=lerp(col,np.array([.20,.012,.006]),ss(.55,1.0,t)[...,None])
+    irc=col*(.10+1.05*fb*(.45+.7*fb2))[...,None]+ring[...,None]*np.array([1.5,.75,.10])*(.25+.8*fb)[...,None]
+    irc*=(1-ss(.90,1.03,t))[...,None]*.97+.03
+    pup=ss(-.012,.018,pd); irc=irc*pup[...,None]+np.array([.004,.002,.003])
+    # lid shadow and wet highlights
+    irc*=(.10+.90*ss(0,.42,ey-up))[...,None]*(.35+.65*ss(0,.16,lo-ey))[...,None]
+    hl=np.exp(-(((ex+.40)/.13)**2+((ey+.40)/.085)**2)**1.6)*1.5+np.exp(-((ex-.42)**2+(ey-.40)**2)/.0035)*.5
+    win=np.exp(-((ey-up-.17)/.05)**2)*ss(1.0,.2,np.abs(ex+.1))*.22
+    irc+=hl[...,None]*np.array([.9,1.0,1.15])+win[...,None]*np.array([.5,.65,.9])
+    im=ss(-.010,.014,inside)[...,None]; c=c*(1-im)+irc*im
+    wet=np.exp(-((inside+.022)/.016)**2)*(.4+.6*ss(-.2,.8,ey)); c+=wet[...,None]*np.array([1.0,.25,.06])*.55
+    lum=c*(im>.5); keep=1-im*(1-pup[...,None])*.93; c+=(blur(lum,R*.07)*.10+blur(lum,R*.40)*.13)*keep
+    return c,rng
+def finish(c,rng):
+    o=tone(c)+rng.normal(0,.006,c.shape[:2])[...,None]
+    return Image.fromarray((np.clip(o,0,1)*255).astype(np.uint8))
 def splash():
-    cx, cy, R = W // 2, 250, 170
-    img = background(W, H)
-    img = ImageChops.add(img, grid(W, H))
-    img = ImageChops.add(img, glow(circuits(W, H, cx, cy, R), 8, 1))
-    img = ImageChops.add(img, glow(ring(W, H, cx, cy, R), 14, 1.6))
-    img = ImageChops.add(img, glow(emblem(W, H, cx, cy, 118), 16, 0.8))
-    img = ImageChops.add(img, glow(embers(W, H, 160), 3, 1))
-    # vignette
-    vig = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(vig).ellipse([-W * 0.15, -H * 0.3, W * 1.15, H * 1.3], fill=255)
-    vig = vig.filter(ImageFilter.GaussianBlur(120))
-    img = Image.composite(img, Image.new("RGB", (W, H), (4, 5, 8)), vig)
-
-    title = ImageFont.truetype(FONT_XB, 74)
-    sub = ImageFont.truetype(FONT_REG, 22)
-    parts = [("GW2 ", (255, 92, 60), (170, 30, 20)), ("ARC ", (255, 214, 120), (240, 120, 30)), ("UPDATER", (245, 245, 250), (150, 156, 170))]
-    d = ImageDraw.Draw(img)
-    total = sum(d.textlength(p[0], font=title) for p in parts)
-    x = (W - total) / 2
-    y = 462
-    for t, c1, c2 in parts:
-        text_gradient(img, (x, y), t, title, c1, c2)
-        x += d.textlength(t, font=title)
-    s = "AUTOMATED  ARCDPS  UPDATE  UTILITY"
-    sw = d.textlength(s, font=sub)
-    sx, sy = (W - sw) / 2, 560
-    d.text((sx, sy), s, font=sub, fill=(200, 200, 208))
-    d.line([(sx - 150, sy + 14), (sx - 20, sy + 14)], fill=(170, 110, 60), width=2)
-    d.line([(sx + sw + 20, sy + 14), (sx + sw + 150, sy + 14)], fill=(170, 110, 60), width=2)
-    img.resize((960, 480), Image.LANCZOS).save(f"{OUT}/splash.jpg", quality=85, optimize=True, progressive=True)
-
-
+    W,H=1920,960
+    c,rng=eye_art(W,H,960,360,262)
+    yy,xx=np.mgrid[0:H,0:W]
+    c*=(1-.93*ss(560,800,yy))[...,None]
+    sm=fbm(H,W,5,5,rng); c+=(ss(.45,.75,sm)*ss(420,900,yy)*np.exp(-((xx-960)/700)**2))[...,None]*np.array([.10,.028,.010])
+    c+=embers(H,W,150,rng,960,620,955)
+    c=title(c,H,W,742,92,(1.5,.45,.10))
+    finish(c,rng).resize((960,480),Image.LANCZOS).save("assets/splash.jpg",quality=92,subsampling=0,optimize=True)
 def icon():
-    S = 1024
-    base = Image.new("RGB", (S, S), (14, 16, 22))
-    px = base.load()
-    for y in range(S):
-        for x in range(S):
-            d = math.hypot(x - S / 2, y - S / 2) / (S / 2)
-            k = max(0.0, 1 - d)
-            px[x, y] = (int(14 + 40 * k), int(16 + 22 * k), int(22 + 22 * k))
-    img = ImageChops.add(base, glow(ring(S, S, S // 2, S // 2, 400, scale=4.0), 30, 1.6))
-    img = ImageChops.add(img, glow(emblem(S, S, S // 2, S // 2 + 40, 290), 30, 0.8))
-    mask = Image.new("L", (S, S))
-    ImageDraw.Draw(mask).rounded_rectangle([16, 16, S - 16, S - 16], radius=200, fill=255)
-    out = Image.new("RGBA", (S, S))
-    out.paste(img, (0, 0), mask)
-    out.save(f"{OUT}/icon.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (256, 256)])
-
-
-splash()
-icon()
+    S=1024;c,rng=eye_art(S,S,512,520,300,seed=11,wide=.80,nseed=420,icon=True)
+    yy,xx=np.mgrid[0:S,0:S]; c*=(.12+.88*np.exp(-(((xx-512)/620)**4+((yy-512)/560)**4)))[...,None]
+    big=finish(c,rng);out=[]
+    # smaller icons get a tighter crop so the pupil stays readable
+    for s,h in((256,470),(48,400),(32,360),(24,330),(16,320)):
+        im=big.crop((512-h,520-h,512+h,520+h)).resize((s,s),Image.LANCZOS)
+        if s<=32: im=ImageEnhance.Contrast(im).enhance(1.2).filter(ImageFilter.UnsharpMask(.6,70,0))
+        m=Image.new('L',(s*4,s*4));ImageDraw.Draw(m).rounded_rectangle([0,0,s*4-1,s*4-1],radius=int((.19 if s>32 else .15)*s*4),fill=255)
+        im=im.convert('RGBA');im.putalpha(m.resize((s,s),Image.LANCZOS));out.append(im)
+    out[0].save("assets/icon.ico",sizes=[i.size for i in out],append_images=out[1:])
+splash();icon()
