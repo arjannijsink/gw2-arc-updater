@@ -29,7 +29,8 @@ import (
 var version = "dev"
 
 type app struct {
-	cfg config.Config
+	cfg  *config.Config // saved settings (sess.Config)
+	sess *config.Run
 
 	win       *walk.MainWindow
 	status    *walk.Label
@@ -58,15 +59,9 @@ func main() {
 		walk.MsgBox(nil, "GW2 Arc Updater", "Could not read settings, using defaults:\n"+err.Error(), walk.MsgBoxIconWarning)
 		cfg = config.Default()
 	}
-	for _, a := range os.Args[1:] {
-		switch a {
-		case "-noarc", "--noarc":
-			cfg.LoadArcDPS = false
-		case "-arc", "--arc":
-			cfg.LoadArcDPS = true
-		}
-	}
-	a := &app{cfg: cfg}
+	// -arc/-noarc apply to this run only and are never saved.
+	r := config.NewRun(cfg, os.Args[1:])
+	a := &app{cfg: &r.Config, sess: &r}
 	if p, err := os.Executable(); err == nil {
 		if r, err := filepath.EvalSymlinks(p); err == nil {
 			p = r
@@ -123,9 +118,9 @@ func (a *app) run() error {
 						Children: []Widget{
 							CheckBox{
 								AssignTo:         &a.arcCheck,
-								Checked:          a.cfg.LoadArcDPS,
+								Checked:          a.sess.LoadArc,
 								MaxSize:          Size{Width: 18},
-								OnCheckedChanged: func() { a.cfg.LoadArcDPS = a.arcCheck.Checked() },
+								OnCheckedChanged: a.arcChanged,
 							},
 							Label{
 								Text:        "Load ArcDPS (untick after a game patch if it crashes)",
@@ -172,6 +167,15 @@ func (a *app) run() error {
 	a.win.Synchronize(a.start)
 	a.win.Run()
 	return nil
+}
+
+// arcChanged saves a change of the checkbox made by hand. Setting the
+// initial value (from a -arc/-noarc flag) leaves the saved value alone.
+func (a *app) arcChanged() {
+	if a.arcCheck == nil || a.arcCheck.Checked() == a.sess.LoadArc {
+		return
+	}
+	a.sess.SetLoadArc(a.arcCheck.Checked())
 }
 
 func (a *app) toggleArc() {
@@ -257,7 +261,8 @@ func (a *app) selfUpdate() {
 			a.reset()
 			return
 		}
-		if err := exec.Command(exe).Start(); err != nil {
+		// Same arguments as this run, so a -noarc shortcut keeps working.
+		if err := exec.Command(exe, os.Args[1:]...).Start(); err != nil {
 			a.win.Synchronize(func() {
 				walk.MsgBox(a.win, "GW2 Arc Updater", rel.Version+" is installed, but could not be started:\n"+err.Error()+"\n\nStart the launcher again yourself.", walk.MsgBoxIconWarning)
 				a.win.Close()
@@ -310,7 +315,7 @@ func (a *app) play() {
 	a.setControls(false)
 	a.progress.SetVisible(true)
 
-	exe, args, loadArc := a.cfg.GamePath, a.cfg.LaunchArgs, a.cfg.LoadArcDPS
+	exe, args, loadArc := a.cfg.GamePath, a.cfg.LaunchArgs, a.sess.LoadArc
 	saved := patchcheck.State{Build: a.cfg.LastGameBuild, ArcMD5: a.cfg.LastArcMD5}
 	arc := arcdps.New(filepath.Dir(exe))
 

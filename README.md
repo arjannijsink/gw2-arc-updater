@@ -61,7 +61,8 @@ without ArcDPS, just that once.
 > shortcut.
 
 **A shortcut that always skips ArcDPS:** make a second shortcut and add
-` -noarc` after the path in **Target**:
+` -noarc` after the path in **Target**. It only affects starts from that
+shortcut; your normal shortcut keeps your **Load ArcDPS** setting.
 
 ```
 "C:\Users\<you>\Games\gw2-updater.exe" -noarc
